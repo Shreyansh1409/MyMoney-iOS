@@ -47,7 +47,15 @@ struct ApplePaySetupView: View {
                 }
                 .padding(.vertical, 6)
             }
-            Section("Set it up once (about 1 minute)") {
+            Section {
+                Label("Action button: Settings > Action Button > Shortcut > MyMoney > Add expense", systemImage: "button.vertical.right.press")
+                Label("Home Screen: Shortcuts app > MyMoney > touch and hold Add expense > Add to Home Screen", systemImage: "apps.iphone")
+                Label("Control Center: swipe down > + > Add a Control > Shortcuts > Add expense", systemImage: "switch.2")
+                Label("Siri: say \"Add expense in MyMoney\"", systemImage: "mic.fill")
+            } header: {
+                Text("One-tap shortcuts, ready to use")
+            }
+            Section("Apple Pay automation: set it up once (about 1 minute)") {
                 step(1, "Open the Shortcuts app and tap Automation at the bottom.")
                 step(2, "Tap + (or New Automation), scroll down and choose Transaction.")
                 step(3, "Select your cards. Untick any transit card. Choose Run Immediately, then tap Next.")

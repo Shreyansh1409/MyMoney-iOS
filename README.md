@@ -11,6 +11,7 @@
 |---|---|
 | **Balance you can trust** | One rule everywhere: *balance = starting amount + all money in − all money out*. Add an entry and the balance moves; delete it and it moves back. An in-app "How the numbers work" screen shows the live sum. |
 | **10-second logging** | Floating **+** opens a calculator-style keypad with a **− Expense / + Income** switch, category chips (including your own) and Undo. |
+| **One-tap shortcuts** | App Shortcuts for *Add expense*, *Add income* and *Log purchase*: available in Spotlight, Siri, the Action button, Control Center and the Home Screen with no setup. |
 | **Apple Pay auto-capture** | An App Intent ("Log *Amount* at *Merchant*") that a Wallet *Transaction* automation in Shortcuts runs after every contactless payment. No bank login. |
 | **Bank statement import** | PDF (PDFKit text, Vision OCR fallback, password-protected files) and CSV (Sparkasse CSV-CAMT, Revolut, generic). Review screen with duplicate detection, bill matching and automatic account balance from the statement. |
 | **Bills** | Monthly and yearly bills, due-date chips, overdue alerts, local notifications, mark-as-paid with a check animation. |
@@ -41,6 +42,7 @@ MyMoney/
 ├── StatementImport.swift    PDF parser (PDFKit + Vision OCR) and review screen
 ├── CSVImport.swift          CSV parser (column detection, quoting, encodings)
 ├── Capture.swift            App Intent for Apple Pay automation + setup guide
+├── Shortcuts.swift          App Shortcuts: Add expense / Add income / Log purchase
 ├── QuickAdd.swift           Keypad entry sheet
 ├── Budgets.swift            Category budgets with rollover
 ├── DesignSystem.swift       Tokens and building blocks

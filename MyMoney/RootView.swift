@@ -132,6 +132,8 @@ struct RootView: View {
         } message: { ask in
             Text(askMessage(ask))
         }
+        .onAppear { openPendingQuickAdd() }
+        .onChange(of: store.pendingQuickAdd) { _, _ in openPendingQuickAdd() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 store.rescheduleReminders()
@@ -141,6 +143,13 @@ struct RootView: View {
                 sync.scheduleAutoBackup(delaySeconds: 0)
             }
         }
+    }
+
+    /// Opens the keypad when a shortcut (Action button, Siri, Home Screen) asked for it.
+    private func openPendingQuickAdd() {
+        guard let kind = store.pendingQuickAdd else { return }
+        store.pendingQuickAdd = nil
+        sheet = .quickAdd(kind)
     }
 
     private var askShown: Binding<Bool> {

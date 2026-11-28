@@ -63,6 +63,9 @@ final class Store: ObservableObject {
     /// Copy of the data before the last add or delete, for Undo.
     private var undoSnapshot: AppData? = nil
 
+    /// Set by the "Add expense" / "Add income" shortcuts; the app then opens the keypad.
+    @Published var pendingQuickAdd: TxnKind? = nil
+
     /// Goes up by one whenever the app should throw confetti.
     @Published var celebrationID: Int = 0
     private var isImporting = false
