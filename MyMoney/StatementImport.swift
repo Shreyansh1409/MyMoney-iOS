@@ -554,7 +554,6 @@ struct StatementImportView: View {
     @State private var closingBalance: Double? = nil
     @State private var closingDate: Date? = nil
     @State private var useClosing = true
-    @State private var alreadyCounted = true
 
     private var selectedCount: Int { rows.filter { $0.include }.count }
 
@@ -696,21 +695,14 @@ struct StatementImportView: View {
             } footer: {
                 Text(finalNote)
             }
-            if closingBalance == nil && store.currentBalance != nil {
+            if let closing = closingBalance, closingDate != nil, !store.isNewerBalance(closingDate) {
                 Section {
-                    Toggle(isOn: $alreadyCounted) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Already in my bank balance")
-                                .font(.subheadline.weight(.semibold))
-                            Text("On: your balance stays the same, because these payments already happened.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .tint(DS.mint)
+                    Text("This statement's balance (\(store.money(closing))) is older than the balance MyMoney already has, so it will not replace it.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
-            if let closing = closingBalance {
+            if let closing = closingBalance, store.isNewerBalance(closingDate) {
                 Section {
                     Toggle(isOn: $useClosing) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -802,13 +794,15 @@ struct StatementImportView: View {
             message = "No transactions were found in this file. Statements or CSV exports downloaded from your bank's website or app work best."
             phase = .start
         case .ok:
-            rows = result.rows
-                .sorted { $0.date > $1.date }
-                .map { p in
-                    let duplicate = store.isDuplicate(date: p.date, amount: p.amount, income: p.isIncome)
-                    let bill = p.isIncome ? nil : store.billMatchName(amount: p.amount, date: p.date)
-                    return ReviewRow(parsed: p, include: !duplicate, duplicate: duplicate, billName: bill)
-                }
+            var used = Set<UUID>()
+            var reviewed: [ReviewRow] = []
+            for p in result.rows.sorted(by: { $0.date > $1.date }) {
+                let match = store.findDuplicate(date: p.date, amount: p.amount, income: p.isIncome, excluding: used)
+                if let match = match { used.insert(match) }
+                let bill = p.isIncome ? nil : store.billMatchName(amount: p.amount, date: p.date)
+                reviewed.append(ReviewRow(parsed: p, include: match == nil, duplicate: match != nil, billName: bill))
+            }
+            rows = reviewed
             phase = .review
         }
     }
@@ -823,8 +817,7 @@ struct StatementImportView: View {
         }
         let result = store.importStatement(chosen,
                                            closingBalance: useClosing ? closingBalance : nil,
-                                           closingDate: closingDate,
-                                           alreadyInBalance: alreadyCounted)
+                                           closingDate: closingDate)
         var text = "Added \(result.added) \(result.added == 1 ? "entry" : "entries")"
         if result.bills > 0 {
             text += ", \(result.bills) \(result.bills == 1 ? "bill" : "bills") marked paid"

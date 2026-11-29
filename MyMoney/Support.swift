@@ -45,7 +45,8 @@ func ordinal(_ n: Int) -> String {
 }
 
 nonisolated enum Money {
-    static let currencies = ["INR", "USD", "EUR", "GBP"]
+    static let currencies = ["EUR", "USD", "GBP", "INR", "CHF", "CAD", "AUD", "NZD", "JPY", "CNY", "SEK", "NOK",
+                             "DKK", "PLN", "CZK", "HUF", "RON", "TRY", "AED", "SAR", "SGD", "HKD", "ZAR", "BRL", "MXN"]
 
     static func format(_ value: Double, currency: String) -> String {
         let f = NumberFormatter()
@@ -54,7 +55,8 @@ nonisolated enum Money {
         case "INR": f.locale = Locale(identifier: "en_IN")
         case "EUR": f.locale = Locale(identifier: "en_IE")
         case "GBP": f.locale = Locale(identifier: "en_GB")
-        default: f.locale = Locale(identifier: "en_US")
+        case "USD": f.locale = Locale(identifier: "en_US")
+        default: f.locale = Locale.current
         }
         f.currencyCode = currency
         let rounded = (value * 100).rounded() / 100

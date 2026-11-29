@@ -118,7 +118,7 @@ struct HomeView: View {
                     .staggerIn(5)
                 }
                 .padding(.horizontal, DS.Space.m)
-                .padding(.bottom, DS.Space.xl)
+                .padding(.bottom, 96)
                 .readableWidth()
             }
             .refreshable {

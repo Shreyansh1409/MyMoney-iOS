@@ -110,7 +110,7 @@ struct SpendingView: View {
                     }
                 }
                 .padding(.horizontal, DS.Space.m)
-                .padding(.bottom, DS.Space.xl)
+                .padding(.bottom, 96)
                 .readableWidth()
                 .id(offset)
                 .transition(.opacity.combined(with: .move(edge: .trailing)))

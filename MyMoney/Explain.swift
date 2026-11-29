@@ -11,11 +11,11 @@ struct NumbersExplained: View {
         NavigationStack {
             List {
                 Section(header: Text("In your account"),
-                        footer: Text("Adding an entry changes the balance straight away; deleting it undoes that. Tap the big number on Home to correct it from your bank app.")) {
-                    if let balance = store.currentBalance, let opening = store.data.openingBalance {
-                        line("Starting amount", opening)
-                        line("+ All money in", store.totalIn)
-                        line("− All money out", -store.totalOut)
+                        footer: Text("New entries are dated now, so they change the balance straight away. Entries dated before the balance was confirmed (forgotten items, imported statements) are already in the bank's number and don't change it. Tap the big number on Home to correct it.")) {
+                    if let balance = store.currentBalance, let base = store.data.accountBalance, let at = store.data.balanceAt {
+                        line("Balance on \(at.formatted(date: .abbreviated, time: .shortened))", base)
+                        line("+ Money in since then", store.inSinceBalance)
+                        line("− Money out since then", -store.outSinceBalance)
                         line("= In your account", balance, bold: true)
                     } else {
                         Text("Add your bank balance once from Home. After that, this shows the sum.")

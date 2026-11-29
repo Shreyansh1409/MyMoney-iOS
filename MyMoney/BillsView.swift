@@ -92,7 +92,7 @@ struct BillsView: View {
                     }
                 }
                 .padding(.horizontal, DS.Space.m)
-                .padding(.bottom, DS.Space.xl)
+                .padding(.bottom, 96)
                 .readableWidth()
             }
             .background(Theme.screenBackground)

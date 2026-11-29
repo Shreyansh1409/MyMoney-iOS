@@ -79,9 +79,16 @@ final class Store: ObservableObject {
     }
 
     init() {
-        let loaded = Store.load()
+        let result = Store.load()
+        let loaded = result.data
         if let loaded = loaded {
             data = loaded
+        } else if result.damaged {
+            // The saved file exists but could not be read. It was moved aside (never overwritten);
+            // start empty instead of showing sample data.
+            var empty = AppData()
+            empty.currency = Store.detectCurrency()
+            data = empty
         } else {
             data = Store.makeSample()
         }
@@ -95,18 +102,23 @@ final class Store: ObservableObject {
         } else {
             lastChange = .distantPast
         }
-        if data.openingBalance == nil, let base = data.accountBalance, let at = data.balanceAt {
-            let after = Store.net(data.txns.filter { $0.date > at })
-            data.openingBalance = base + after - Store.net(data.txns)
-        }
         backup.store = self
     }
 
-    private static func load() -> AppData? {
-        guard let raw = try? Data(contentsOf: fileURL) else { return nil }
+    /// Reads the saved file. If it exists but cannot be decoded, it is renamed so it is kept for recovery.
+    private static func load() -> (data: AppData?, damaged: Bool) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else { return (nil, false) }
+        guard let raw = try? Data(contentsOf: fileURL) else { return (nil, true) }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(AppData.self, from: raw)
+        if let decoded = try? decoder.decode(AppData.self, from: raw) {
+            return (decoded, false)
+        }
+        let stamp = Int(Date().timeIntervalSince1970)
+        let kept = fileURL.deletingLastPathComponent().appendingPathComponent("pocketbook-unreadable-\(stamp).json")
+        try? fm.moveItem(at: fileURL, to: kept)
+        return (nil, true)
     }
 
     private func save() {
@@ -151,13 +163,24 @@ final class Store: ObservableObject {
         return true
     }
 
+    /// Clears all money data but keeps preferences (currency, reminders). Can be undone right after.
     func eraseAll() {
-        data.txns = []
-        data.bills = []
-        data.goals = []
-        data.budget = 0
-        data.isSample = false
+        undoSnapshot = data
+        var d = data
+        d.txns = []
+        d.bills = []
+        d.goals = []
+        d.budget = 0
+        d.isSample = false
+        d.accountBalance = nil
+        d.balanceAt = nil
+        d.openingBalance = nil
+        d.categoryBudgets = nil
+        d.budgetStarts = nil
+        d.customCategories = nil
+        data = d
         rescheduleReminders()
+        backup.show(Toast(icon: "trash.fill", text: "All data erased", canUndo: true, undoEntry: true))
     }
 
     // MARK: - Formatting
@@ -253,10 +276,15 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Removes the bill but keeps its past payments as normal expenses (they really happened).
     func deleteBill(_ id: UUID) {
         let prefix = id.uuidString + "|"
-        data.txns.removeAll { ($0.billRef ?? "").hasPrefix(prefix) }
-        data.bills.removeAll { $0.id == id }
+        var d = data
+        for i in d.txns.indices where (d.txns[i].billRef ?? "").hasPrefix(prefix) {
+            d.txns[i].billRef = nil
+        }
+        d.bills.removeAll { $0.id == id }
+        data = d
         rescheduleReminders()
     }
 
@@ -329,8 +357,10 @@ final class Store: ObservableObject {
 
     // MARK: - Account balance
     //
-    // One rule: balance = starting amount + all money in - all money out.
-    // Adding an entry changes the balance, deleting it undoes that. Savings goals only earmark money.
+    // Bank rule: balance now = the balance confirmed at a moment + money in - money out dated after it.
+    // New entries are dated "now", so they move the balance at once; entries dated before the moment
+    // (forgotten items, imported statements) are already part of the bank's number and do not.
+    // Savings goals only earmark money and never change it.
 
     static func net(_ txns: [Txn]) -> Double {
         var total = 0.0
@@ -341,18 +371,21 @@ final class Store: ObservableObject {
         return total
     }
 
-    var totalIn: Double { data.txns.filter { $0.kind == .income }.reduce(0) { $0 + $1.amount } }
-    var totalOut: Double { data.txns.filter { $0.kind == .expense }.reduce(0) { $0 + $1.amount } }
+    private var txnsSinceBalance: [Txn] {
+        guard let at = data.balanceAt else { return [] }
+        return data.txns.filter { $0.date > at }
+    }
+    var inSinceBalance: Double { txnsSinceBalance.filter { $0.kind == .income }.reduce(0) { $0 + $1.amount } }
+    var outSinceBalance: Double { txnsSinceBalance.filter { $0.kind == .expense }.reduce(0) { $0 + $1.amount } }
 
     var currentBalance: Double? {
-        guard let opening = data.openingBalance else { return nil }
-        return opening + Store.net(data.txns)
+        guard let base = data.accountBalance, data.balanceAt != nil else { return nil }
+        return base + Store.net(txnsSinceBalance)
     }
 
     /// Makes the balance equal `amount` right now, keeping every entry.
     func setBalance(_ amount: Double, at moment: Date = Date()) {
         var d = data
-        d.openingBalance = amount - Store.net(d.txns)
         d.accountBalance = amount
         d.balanceAt = moment
         data = d
@@ -366,24 +399,29 @@ final class Store: ObservableObject {
         data = d
     }
 
-    /// Unpaid bills still due in the current month (overdue ones included).
+    /// Unpaid bills due by the end of this month, including overdue ones.
     var billsStillDueThisMonth: Double {
-        let today = Date()
+        let endOfMonth = Date().startOfMonth.adding(months: 1)
         return billItems()
-            .filter { !$0.paid && Calendar.current.isDate($0.due, equalTo: today, toGranularity: .month) }
+            .filter { !$0.paid && $0.due < endOfMonth }
             .reduce(0) { $0 + $1.bill.amount }
     }
 
     // MARK: - Bank statement import
 
-    /// True when an entry with the same day, amount and direction is already saved.
-    func isDuplicate(date: Date, amount: Double, income: Bool) -> Bool {
-        let cal = Calendar.current
-        return data.txns.contains { t in
-            (t.kind == .income) == income
-                && abs(t.amount - amount) < 0.005
-                && cal.isDate(t.date, inSameDayAs: date)
+    /// An existing entry that is probably the same payment: same amount and direction, within 3 days
+    /// (5 for bills marked paid in the app), each existing entry matched at most once.
+    func findDuplicate(date: Date, amount: Double, income: Bool, excluding used: Set<UUID>) -> UUID? {
+        var best: (id: UUID, days: Int)? = nil
+        for t in data.txns where t.kind != .saving && !used.contains(t.id) {
+            if (t.kind == .income) != income { continue }
+            if abs(t.amount - amount) >= 0.005 { continue }
+            let days = abs(t.date.startOfDay.daysUntil(date.startOfDay))
+            let window = t.billRef != nil ? 5 : 3
+            if days > window { continue }
+            if best == nil || days < (best?.days ?? Int.max) { best = (id: t.id, days: days) }
         }
+        return best?.id
     }
 
     /// An unpaid bill with the same amount (within 1%) due within 10 days of `date`.
@@ -404,8 +442,8 @@ final class Store: ObservableObject {
     }
 
     /// Adds statement entries in one save, ticking off bills they paid.
-    func importStatement(_ entries: [Txn], closingBalance: Double? = nil, closingDate: Date? = nil,
-                         alreadyInBalance: Bool = true) -> (added: Int, bills: Int) {
+    func importStatement(_ entries: [Txn], closingBalance: Double? = nil,
+                         closingDate: Date? = nil) -> (added: Int, bills: Int) {
         var d = data
         var billsMatched = 0
         for entry in entries {
@@ -419,20 +457,28 @@ final class Store: ObservableObject {
             }
             d.txns.append(t)
         }
-        if let closing = closingBalance {
-            // The statement balance includes everything up to the end of its last day;
-            // entries recorded for later days still count on top of it.
-            let end = (closingDate ?? Date()).startOfDay.adding(days: 1).addingTimeInterval(-1)
-            d.openingBalance = closing - Store.net(d.txns.filter { $0.date <= end })
+        if let closing = closingBalance, let end = Store.statementEnd(closingDate),
+           d.balanceAt == nil || end >= (d.balanceAt ?? end) {
+            // The statement balance includes everything up to the end of its last day.
             d.accountBalance = closing
             d.balanceAt = end
-        } else if alreadyInBalance, let opening = d.openingBalance {
-            // These payments already happened, so the bank balance already contains them.
-            d.openingBalance = opening - Store.net(entries)
         }
         data = d
         rescheduleReminders()
         return (added: entries.count, bills: billsMatched)
+    }
+
+    /// End of the statement's last day.
+    static func statementEnd(_ date: Date?) -> Date? {
+        guard let date = date else { return nil }
+        return date.startOfDay.adding(days: 1).addingTimeInterval(-1)
+    }
+
+    /// True when a statement balance is at least as recent as the balance the app already has.
+    func isNewerBalance(_ date: Date?) -> Bool {
+        guard let end = Store.statementEnd(date) else { return false }
+        guard let at = data.balanceAt else { return true }
+        return end >= at
     }
 
     private func allBillsPaidThisMonth() -> Bool {
@@ -493,7 +539,7 @@ final class Store: ObservableObject {
         let now = Date()
         let lead = data.reminderDaysBefore
         var specs: [ReminderSpec] = []
-        let items = data.remindersOn ? billItems().filter { !$0.paid && $0.daysAway >= 0 } : []
+        let items = (data.remindersOn && !data.isSample) ? billItems().filter { !$0.paid && $0.daysAway >= 0 } : []
         for it in items {
             let amount = money(it.bill.amount)
             if let fire = atNineAM(it.due), fire > now {
