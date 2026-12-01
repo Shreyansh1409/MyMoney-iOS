@@ -20,6 +20,19 @@ struct Txn: Identifiable, Codable, Hashable {
     var billRef: String? = nil
     /// Set when this entry was created by adding money to a savings goal.
     var goalID: UUID? = nil
+    /// The wallet card it was paid with or paid into. nil = the main bank account.
+    var accountID: UUID? = nil
+}
+
+/// A card in the Wallet: a second bank, a cash wallet, a Revolut account...
+/// Works like the main account: balance confirmed at a moment + entries dated after it.
+struct Account: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var name: String
+    var style: Int = 0
+    var last4: String = ""
+    var balance: Double? = nil
+    var balanceAt: Date? = nil
 }
 
 struct Bill: Identifiable, Codable, Hashable {
@@ -69,6 +82,10 @@ struct AppData: Codable {
     /// Daily "log your spending" reminder; time is minutes after midnight.
     var dailyReminderOn: Bool? = nil
     var dailyReminderMinutes: Int? = nil
+    /// Extra wallet cards and how the main account card looks.
+    var accounts: [Account]? = nil
+    var mainAccountName: String? = nil
+    var mainAccountLast4: String? = nil
 }
 
 enum Cat {

@@ -60,6 +60,8 @@ final class Store: ObservableObject {
 
     /// When the data on this device last changed (used to compare with the iCloud copy).
     @Published private(set) var lastChange: Date
+    /// Card the next quick add should use (set by the Wallet); nil = main account.
+    @Published var quickAddAccount: UUID? = nil
     /// Copy of the data before the last add or delete, for Undo.
     private var undoSnapshot: AppData? = nil
 
@@ -178,6 +180,9 @@ final class Store: ObservableObject {
         d.categoryBudgets = nil
         d.budgetStarts = nil
         d.customCategories = nil
+        d.accounts = nil
+        d.mainAccountName = nil
+        d.mainAccountLast4 = nil
         data = d
         rescheduleReminders()
         backup.show(Toast(icon: "trash.fill", text: "All data erased", canUndo: true, undoEntry: true))
@@ -205,10 +210,16 @@ final class Store: ObservableObject {
         backup.show(Toast(icon: "arrow.uturn.backward.circle.fill", text: "Undone"))
     }
 
+    /// Saves an edited entry. Links the edit form doesn't know about (bill, goal, card) are kept.
     func updateTxn(_ t: Txn) {
-        if let i = data.txns.firstIndex(where: { $0.id == t.id }) {
-            data.txns[i] = t
-        }
+        guard let i = data.txns.firstIndex(where: { $0.id == t.id }) else { return }
+        undoSnapshot = data
+        var merged = t
+        let old = data.txns[i]
+        if merged.billRef == nil { merged.billRef = old.billRef }
+        if merged.goalID == nil { merged.goalID = old.goalID }
+        if merged.accountID == nil { merged.accountID = old.accountID }
+        data.txns[i] = merged
     }
 
     func deleteTxn(_ id: UUID) {
@@ -373,7 +384,7 @@ final class Store: ObservableObject {
 
     private var txnsSinceBalance: [Txn] {
         guard let at = data.balanceAt else { return [] }
-        return data.txns.filter { $0.date > at }
+        return data.txns.filter { $0.accountID == nil && $0.date > at }
     }
     var inSinceBalance: Double { txnsSinceBalance.filter { $0.kind == .income }.reduce(0) { $0 + $1.amount } }
     var outSinceBalance: Double { txnsSinceBalance.filter { $0.kind == .expense }.reduce(0) { $0 + $1.amount } }
@@ -389,6 +400,100 @@ final class Store: ObservableObject {
         d.accountBalance = amount
         d.balanceAt = moment
         data = d
+    }
+
+    // MARK: - Wallet cards
+    //
+    // The main card is the bank account above (entries with no card). Every extra card follows the
+    // same bank rule with its own confirmed balance. Entries of a deleted card stay in the history
+    // (spending still counts them) but no longer count towards any balance.
+
+    var accounts: [Account] { data.accounts ?? [] }
+    var mainAccountName: String { data.mainAccountName ?? "Main account" }
+
+    func accountName(_ id: UUID?) -> String {
+        guard let id = id else { return mainAccountName }
+        return accounts.first { $0.id == id }?.name ?? "Removed card"
+    }
+
+    /// Balance of one card; nil means the main account.
+    func balance(of id: UUID?) -> Double? {
+        guard let id = id else { return currentBalance }
+        guard let a = accounts.first(where: { $0.id == id }),
+              let base = a.balance, let at = a.balanceAt else { return nil }
+        return base + Store.net(data.txns.filter { $0.accountID == id && $0.date > at })
+    }
+
+    /// Everything on all cards that have a balance.
+    var walletTotal: Double? {
+        let values = [currentBalance] + accounts.map { balance(of: $0.id) }
+        let known = values.compactMap { $0 }
+        return known.isEmpty ? nil : known.reduce(0, +)
+    }
+
+    func txns(of id: UUID?) -> [Txn] {
+        return data.txns.filter { $0.accountID == id && $0.kind != .saving }.sorted { $0.date > $1.date }
+    }
+
+    func addAccount(_ a: Account) {
+        undoSnapshot = data
+        var d = data
+        d.accounts = (d.accounts ?? []) + [a]
+        data = d
+    }
+
+    func updateAccount(_ a: Account) {
+        var d = data
+        var list = d.accounts ?? []
+        guard let i = list.firstIndex(where: { $0.id == a.id }) else { return }
+        list[i] = a
+        d.accounts = list
+        data = d
+    }
+
+    func renameMainAccount(_ name: String, last4: String) {
+        var d = data
+        d.mainAccountName = name.isEmpty ? nil : name
+        d.mainAccountLast4 = last4.isEmpty ? nil : last4
+        data = d
+    }
+
+    func deleteAccount(_ id: UUID) {
+        undoSnapshot = data
+        var d = data
+        d.accounts = (d.accounts ?? []).filter { $0.id != id }
+        data = d
+        backup.show(Toast(icon: "trash.fill", text: "Card removed", canUndo: true, undoEntry: true))
+    }
+
+    /// Sets a card's balance as of now; nil id = main account.
+    func setBalance(of id: UUID?, to amount: Double, at moment: Date = Date()) {
+        guard let id = id else {
+            setBalance(amount, at: moment)
+            return
+        }
+        var d = data
+        var list = d.accounts ?? []
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        list[i].balance = amount
+        list[i].balanceAt = moment
+        d.accounts = list
+        data = d
+    }
+
+    /// Moves money between two cards (cash withdrawal, top-up). Not spending or income, so it
+    /// only re-confirms both balances as of now. Both cards need a balance.
+    @discardableResult
+    func transfer(_ amount: Double, from: UUID?, to: UUID?) -> Bool {
+        guard amount > 0, from != to,
+              let fromNow = balance(of: from), let toNow = balance(of: to) else { return false }
+        undoSnapshot = data
+        let now = Date()
+        setBalance(of: from, to: fromNow - amount, at: now)
+        setBalance(of: to, to: toNow + amount, at: now)
+        backup.show(Toast(icon: "arrow.left.arrow.right", text: "Moved \(money(amount)) to \(accountName(to))",
+                          canUndo: true, undoEntry: true))
+        return true
     }
 
     func clearBalance() {

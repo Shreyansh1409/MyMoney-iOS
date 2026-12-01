@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum AppTab: Hashable {
-    case home, bills, spending, savings
+    case home, wallet, bills, spending, savings
 }
 
 enum SheetKind: Identifiable, Hashable {
@@ -20,6 +20,10 @@ enum SheetKind: Identifiable, Hashable {
     case budgets
     case quickAdd(TxnKind)
     case explain
+    case editAccount(UUID?)
+    case editMainCard
+    case cardBalance(UUID?)
+    case transfer(UUID?)
 
     var id: String {
         switch self {
@@ -36,6 +40,10 @@ enum SheetKind: Identifiable, Hashable {
         case .budgets: return "budgets"
         case .quickAdd(let k): return "quickAdd-\(k.rawValue)"
         case .explain: return "explain"
+        case .editAccount(let id): return "editAccount-\(id?.uuidString ?? "new")"
+        case .editMainCard: return "editMainCard"
+        case .cardBalance(let id): return "cardBalance-\(id?.uuidString ?? "main")"
+        case .transfer(let id): return "transfer-\(id?.uuidString ?? "main")"
         }
     }
 }
@@ -54,6 +62,10 @@ struct RootView: View {
             HomeView(open: { sheet = $0 }, goTo: { tab = $0 })
                 .tabItem { Label("Home", systemImage: "house.fill") }
                 .tag(AppTab.home)
+
+            WalletView(open: { sheet = $0 })
+                .tabItem { Label("Wallet", systemImage: "wallet.bifold.fill") }
+                .tag(AppTab.wallet)
 
             BillsView(open: { sheet = $0 })
                 .tabItem { Label("Bills", systemImage: "calendar") }
@@ -191,6 +203,10 @@ struct RootView: View {
         case .budgets: BudgetsForm()
         case .quickAdd(let k): QuickAddSheet(startKind: k)
         case .explain: NumbersExplained()
+        case .editAccount(let id): AccountForm(editingID: id)
+        case .editMainCard: MainCardForm()
+        case .cardBalance(let id): CardBalanceForm(accountID: id)
+        case .transfer(let id): TransferForm(from: id)
         }
     }
 }

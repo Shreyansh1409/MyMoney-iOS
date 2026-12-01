@@ -38,6 +38,7 @@ struct QuickAddSheet: View {
     @State private var loaded = false
     @State private var showNewCategory = false
     @State private var newCategoryName = ""
+    @State private var accountID: UUID? = nil
 
     private let separator = Locale.current.decimalSeparator ?? ","
 
@@ -75,6 +76,21 @@ struct QuickAddSheet: View {
                         .multilineTextAlignment(.center)
                         .font(.subheadline)
                         .submitLabel(.done)
+                    if !store.accounts.isEmpty {
+                        Menu {
+                            Button(store.mainAccountName) { accountID = nil }
+                            ForEach(store.accounts) { a in
+                                Button(a.name) { accountID = a.id }
+                            }
+                        } label: {
+                            Label(store.accountName(accountID), systemImage: "creditcard")
+                                .font(.footnote.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.secondary.opacity(0.12), in: Capsule())
+                        }
+                        .padding(.top, 4)
+                    }
                 }
                 .padding(.vertical, DS.Space.xs)
 
@@ -141,6 +157,8 @@ struct QuickAddSheet: View {
             .onAppear {
                 if loaded { return }
                 loaded = true
+                accountID = store.quickAddAccount
+                store.quickAddAccount = nil
                 if let last = store.data.txns.filter({ $0.kind == .expense }).max(by: { $0.date < $1.date }),
                    store.expenseCategories.contains(last.category) {
                     category = last.category
@@ -263,7 +281,8 @@ struct QuickAddSheet: View {
                          amount: value,
                          category: isIncome ? "Income" : category,
                          date: Date(),
-                         note: text))
+                         note: text,
+                         accountID: accountID))
         sync.show(Toast(icon: "checkmark.circle.fill",
                         text: "\(isIncome ? "Income" : "Expense") added · \(store.money(value))",
                         canUndo: true, undoEntry: true))

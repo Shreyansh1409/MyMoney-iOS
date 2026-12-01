@@ -9,7 +9,8 @@
 
 | | |
 |---|---|
-| **Balance you can trust** | One rule everywhere: *balance = starting amount + all money in − all money out*. Add an entry and the balance moves; delete it and it moves back. An in-app "How the numbers work" screen shows the live sum. |
+| **Balance you can trust** | The bank rule: *balance = balance confirmed at a moment + money in − money out dated after it*. New entries move it at once; backdated entries and older statements can't corrupt it. An in-app "How the numbers work" screen shows the live sum. |
+| **Wallet** | Every account as a card in an Apple Wallet–style stack (main bank, cash, Revolut…). Tap a card to bring it forward with its own balance, entries, and quick actions; *Move money* between cards without counting it as spending. Cards tilt with the phone. |
 | **10-second logging** | Floating **+** opens a calculator-style keypad with a **− Expense / + Income** switch, category chips (including your own) and Undo. |
 | **One-tap shortcuts** | App Shortcuts for *Add expense*, *Add income* and *Log purchase*: available in Spotlight, Siri, the Action button, Control Center and the Home Screen with no setup. |
 | **Apple Pay auto-capture** | An App Intent ("Log *Amount* at *Merchant*") that a Wallet *Transaction* automation in Shortcuts runs after every contactless payment. No bank login. |

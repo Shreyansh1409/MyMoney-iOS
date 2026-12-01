@@ -692,6 +692,11 @@ struct BalanceHero: View {
                         .font(.footnote.weight(.medium))
                         .opacity(0.9)
                 }
+                if !store.accounts.isEmpty, let total = store.walletTotal, !hidden {
+                    Text("\(store.money(total)) on all cards in Wallet")
+                        .font(.footnote.weight(.medium))
+                        .opacity(0.9)
+                }
             } else {
                 Text("Add your bank balance once, then every entry keeps it up to date.")
                     .font(.subheadline)
